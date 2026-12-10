@@ -398,3 +398,6 @@ class ZabbixConfig:
           new_task_id = respdata["result"]["taskids"][0]
           print(f"Discovery rule {discovery_rule_name}({new_task_id}) executed")
     
+    else:
+      print(f"Discovery rule {discovery_rule_name} not found on host {hostid}")
+    
