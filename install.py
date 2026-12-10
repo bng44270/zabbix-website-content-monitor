@@ -23,20 +23,17 @@ for this_host in unique_hosts:
     use_templates = api.get_host_templates(hostid)
     
     if not templateid in use_templates:
-      exists = False
       use_templates.append(templateid)
+      api.update_host(hostid,templateids=use_templates)
     
     use_hostgroups = api.get_host_groups(hostid)
     
     if not hostgroup in use_hostgroups:
-      exists = False
       use_hostgroups.append(hostgroup)
-    
-    if not exists:
-      hostid = api.update_host(hostid,use_hostgroups,use_templates)
+      api.update_host(hostid,groupids=use_hostgroups)
   
   else:
-    hostid = api.create_noif_host(this_site,hostgroup,templateid)
+    hostid = api.create_noif_host(this_host,hostgroup,templateid)
   
   macros = json.dumps([{"proto":a['proto'],"uri":a["uri"],"content":a["content"]} for a in contentChecks if a["hostname"] == this_host])
   macroid = api.exists_host_macro(hostid,"{$CONTENT}")

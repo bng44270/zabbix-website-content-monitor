@@ -271,7 +271,7 @@ class ZabbixConfig:
       print(dumps(respdata))
     else:
       updated_host_id = respdata["result"]["hostids"][0]
-      print(f"Updated host {hostid}")
+      print(f"Updated {"Templates" if len(templateids) > 0 else ""}{"Host groups" if len(groupids) > 0 else ""} on host {hostid}")
     
     return updated_host_id
   
