@@ -1,0 +1,78 @@
+{
+    "zabbix_export": {
+        "version": "7.4",
+        "template_groups": [
+            {
+                "uuid": "7df96b18c230490a9a0a9e2307226338",
+                "name": "Templates"
+            }
+        ],
+        "templates": [
+            {
+                "uuid": "d3f0c954956f4fc68c247fa9d3136dbc",
+                "template": "Content Monitor",
+                "name": "Content Monitor",
+                "groups": [
+                    {
+                        "name": "Templates"
+                    }
+                ],
+                "discovery_rules": [
+                    {
+                        "uuid": "dea3bd8d64874a1cbd4611ad4aa104fa",
+                        "name": "Discover Content Checks",
+                        "type": "SCRIPT",
+                        "key": "content.discovery",
+                        "delay": "1h",
+                        "params": "var params = JSON.parse(value);\n\nvar results = [];\n\nZabbix.log(3,\"CONTENT TYPE - \" + typeof params.contentJson);\n\nvar contentChecks = JSON.parse(params.contentJson);\n\nZabbix.log(3,\"OBJECT TYPE - \" + typeof contentChecks);\nZabbix.log(3,\"OBJECT Length - \" + contentChecks.length);\n\ncontentChecks.forEach(function(thisCheck,i) {\n    var thisObj = {};\n    thisObj[\"{#PROTOCOL}\"] = thisCheck[\"proto\"];\n    thisObj[\"{#URI}\"] = thisCheck[\"uri\"];\n    thisObj[\"{#CONTENT}\"] = thisCheck[\"content\"];\n    thisObj[\"{#IDX}\"] = i+1;\n    results.push(thisObj);\n});\n\nZabbix.log(3,JSON.stringify(results));\n\nreturn JSON.stringify(results);",
+                        "item_prototypes": [
+                            {
+                                "uuid": "c130c9e804f94a2aae1a4b9b9960c675",
+                                "name": "{#URI} contains  {#CONTENT}",
+                                "type": "SCRIPT",
+                                "key": "content.check[{#IDX}]",
+                                "params": "var params = JSON.parse(value);\n\nvar result = 0;\n\nZabbix.log(3,\"PARAM TYPE - \" + typeof params);\nZabbix.log(3,value);\n\nvar checkUrl = params.protocol + \"://\" + params.hostname + params.uri;\n\nZabbix.log(3,\"URL - \" + checkUrl);\n\nvar req = new HttpRequest();\nvar resp = req.get(checkUrl);\n\nif (req.getStatus() >= 200 && req.getStatus() <= 299) {\n    var matchRegEx = new RegExp(params.content,\"g\");\n    if (resp.match(matchRegEx)) {\n        result = 1;\n    }\n}\n\nreturn result;",
+                                "parameters": [
+                                    {
+                                        "name": "content",
+                                        "value": "{#CONTENT}"
+                                    },
+                                    {
+                                        "name": "hostname",
+                                        "value": "{HOST.NAME}"
+                                    },
+                                    {
+                                        "name": "protocol",
+                                        "value": "{#PROTOCOL}"
+                                    },
+                                    {
+                                        "name": "uri",
+                                        "value": "{#URI}"
+                                    }
+                                ],
+                                "trigger_prototypes": [
+                                    {
+                                        "uuid": "9fbbae3320a943b99194fee72b17476c",
+                                        "expression": "last(/Content Monitor/content.check[{#IDX}])=0",
+                                        "name": "{#URI}  does not contain {#CONTENT}"
+                                    }
+                                ]
+                            }
+                        ],
+                        "parameters": [
+                            {
+                                "name": "contentJson",
+                                "value": "{$CONTENT}"
+                            }
+                        ]
+                    }
+                ],
+                "macros": [
+                    {
+                        "macro": "{$CONTENT}"
+                    }
+                ]
+            }
+        ]
+    }
+}

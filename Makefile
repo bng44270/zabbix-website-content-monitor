@@ -1,60 +1,59 @@
-EDITOR = "vim"
+SHELL := /usr/bin/env bash
 
-define newsetting
-@read -p "$(1) [$(3)]: " thisset ; [[ -z "$$thisset" ]] && echo "$(2) $(3)" >> $(4) || echo "$(2) $$thisset" | sed 's/\/$$//g' >> $(4)
+PY_BIN = /usr/bin/env python3
+CONFIG_FOLDER = tmp
+CONFIG_FILE = ${CONFIG_FOLDER}/config.py
+
+define newpystr
+@read -p "$(1) [$(3)]: " thisset ; [[ -z "$$thisset" ]] && echo "$(2) = \"$(3)\"" >> $(4) || echo "$(2) = \"$$thisset\"" >> $(4)
 endef
 
-define getsetting
-$$(grep "^$(2)[ \t]*" $(1) | sed 's/^$(2)[ \t]*//g')
+define newpynum
+@read -p "$(1) [$(3)]: " thisset ; [[ -z "$$thisset" ]] && echo "$(2) = $(3)" >> $(4) || echo "$(2) = \"$$thisset\"" >> $(4)
 endef
 
-define newtable
-fields=($(1)) ; hostidx="0" ; while true; do echo ""; for i in $$(seq 0 $$[$${#fields[@]}-1]); do read -p "Enter $${fields[$$i]}: " thisfld; echo $$thisfld; done > $(2)/$$hostidx.txt; export hostidx="$$[$$hostidx+1]"; read -p "Continue (y/n) " -n1 -s again; [[ "$$again" == "n" || "$$again" == "N" ]] && break; done
+define newpystrlist
+@echo "$(1)"
+@echo -n "$(2) = [" >> $(3)
+@while true; do read -p "> " item ; if [ -z "$$item" ]; then break; fi; echo -n "\"$$item\"," ; done | sed 's/,$$//g' >> $(3)
+@echo "]" >> $(3)
 endef
 
-define getfield
-awk 'function printline(num) { for(i=0; i < num-1; i++) { getline; } print; exit;} { printline($(1)) }'
+define appendpystrlist
+echo "$(1).append(\"$$(read -p "$(2): " val ; echo $$val)\")" >> $(3)
 endef
 
-all: 
-	@echo "Build options:"
-	@echo "   1) make edit -> edit hosts.txt file"
-	@echo "   2) make create -> create template"
+define getpy
+$$(${PY_BIN} <(cat $(2) ; echo "print(str($(1)))"))
+endef
 
-edit:
-	$(EDITOR) hosts.txt
-
-create: build/web-content.xml
+define dumpinput
+$$(read -p "$(1): " val ; echo "$$val")
+endef
 
 
-build/web-content.xml: tmp/all-httptests.xml tmp/all-triggers.xml build tmp/all-graphs.xml
-	m4 -DHOSTGROUP="$(call getsetting,tmp/settings.txt,GROUP)" -DZBXHOST="$(call getsetting,tmp/settings.txt,HOST)" -DALLHTTPTESTS="$$(cat tmp/all-httptests.xml)" -DALLGRAPHS="$$(cat tmp/all-graphs.xml)" -DALLTRIGGERS="$$(cat tmp/all-triggers.xml)" host.xml.m4 > build/web-content.xml
-
-tmp/all-httptests.xml: tmp/hosts/list tmp tmp/settings.txt
-	for thisfile in $$(ls ./tmp/hosts/*); do m4 -DUNIQNAME="$$($(call getfield,1) < $$thisfile)" -DPROTO="$$($(call getfield,2) < $$thisfile)" -DSITECN="$$($(call getfield,3) < $$thisfile)" -DURI="$$($(call getfield,4) < $$thisfile | sed 's/&/&amp;/g')" -DSEARCHTXT="$$($(call getfield,6) < $$thisfile)" -DSTATCODE="$$($(call getfield,5) < $$thisfile)" httptest.xml.m4 ; done > tmp/all-httptests.xml
-
-tmp/all-triggers.xml: tmp/hosts/list tmp tmp/settings.txt
-	for thisfile in $$(ls ./tmp/hosts/*); do m4 -DUNIQNAME="$$($(call getfield,1) < $$thisfile)" -DSITECN="$$($(call getfield,3) < $$thisfile)" -DURI="$$($(call getfield,4) < $$thisfile | sed 's/&/&amp;/g')" trigger.xml.m4 ; done > tmp/all-triggers.xml
-
-tmp/all-graphs.xml: tmp/hosts/list tmp/settings.txt
-	for thisfile in $$(ls ./tmp/hosts/*); do m4 -DUNIQNAME="$$($(call getfield,1) < $$thisfile)" -DSITECN="$$($(call getfield,3) < $$thisfile)" -DURI="$$($(call getfield,4) < $$thisfile | sed 's/&/&amp;/g')" -DZBXHOST="$(call getsetting,tmp/settings.txt,HOST)" graph.xml.m4; done > tmp/all-graphs.xml
-
-tmp/settings.txt: tmp
-	$(call newsetting,Enter hostname in Zabbix,HOST,Web Content Checks,tmp/settings.txt)
-	$(call newsetting,Enter Host Group name,GROUP,Hosts,tmp/settings.txt)
-
-tmp/hosts/list: tmp/hosts
-	awk 'BEGIN { fileno=0 } /^#/ { next; } /^[ \t]*$$/ { next; } { filepath = "tmp/hosts/" fileno ".txt" ; printf("%s\n%s\n%s\n%s\n%s\n%s",$$1,$$2,$$3,$$4,$$5,gensub(/^.* [1-9][0-9][0-9] /,"","g",$$0)) > filepath; fileno++; }' hosts.txt
-	
-tmp/hosts: tmp
-	mkdir tmp/hosts
-	
-tmp:
-	mkdir tmp
-
-build:
-	mkdir build
+all:
+	@echo "usage: make <clean | config | addcheck | install >"
+	@echo "    NOTE:  addcheck must be run from the Zabbix server"
 
 clean:
-	rm -rf tmp
-	rm -rf build
+	@find -type d | grep '__pycache__' | while read dir; do rm -rfv $$dir; done
+	@rm -rfv tmp
+	
+addcheck:
+	@(test -f ${CONFIG_FILE} && echo "contentChecks.append({\"hostname\":\"$(call dumpinput,Enter hostname)\",\"proto\":\"$(call dumpinput,Enter protocol)\",\"uri\":\"$(call dumpinput,Enter URI)\",\"content\":\"$(call dumpinput,Enter content to match)\"})" >> ${CONFIG_FILE}) || echo "Run 'make config' first"
+
+install:
+	@${PY_BIN} install.py
+
+config: ${CONFIG_FILE}
+
+${CONFIG_FILE}: ${CONFIG_FOLDER}
+	$(call newpystr,Enter Zabbix URL,zabbixUrl,http://127.0.0.1/zabbix,${CONFIG_FILE})
+	$(call newpystr,Enter Zabbix username,zabbixUsername,Admin,${CONFIG_FILE})
+	$(call newpystr,Enter Zabbix passwrd,zabbixPass,zabbix,${CONFIG_FILE})
+	@echo "contentChecks = []" >> ${CONFIG_FILE}
+
+
+${CONFIG_FOLDER}:
+	@[[ ! -d ${CONFIG_FOLDER} ]] && mkdir ${CONFIG_FOLDER}
